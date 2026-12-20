@@ -108,7 +108,8 @@ function titleCard(p, kicker, title, sub, tSub) {
   const t = appear(p, .2, .9);
   lbl(t, kicker, 800, 250, { size: 28, fill: COL.dim, weight: 500 });
   lbl(t, title, 800, 350, { size: 80 });
-  if (sub) show(lbl(p, sub, 800, 440, { size: 32, fill: COL.dim, weight: 500, o: 0 }), tSub);
+  lbl(t, 'Prepared by Dr. Hussein Taleb', 800, 425, { size: 30, fill: COL.task, weight: 600 });
+  if (sub) show(lbl(p, sub, 800, 470, { size: 32, fill: COL.dim, weight: 500, o: 0 }), tSub);
 }
 
 // ---------- networking pictures ----------
