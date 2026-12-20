@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IA-FL: Interference-Aware Federated Learning</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../brand.js"></script>
+<script src="../net.js"></script>
+<script src="audio/en/timings.js"></script>
+<script>
+'use strict';
+const CHAPTER = { number: 1, label: '1', title: 'IA-FL: interference-aware federated learning', minutes: 9, language: 'en' };
+// Play the narration straight from its <audio> elements, not through Web Audio: opened from disk (file://) or inside a
+// sandboxed frame, Web Audio turns a clip from another origin into silence. This lesson has no music or effects.
+window.AudioContext = undefined;
+const C_SIG = COL.good, C_INT = COL.bad, C_IAFL = COL.task, C_FED = C_NET, C_DP = C_MC, C_CEN = COL.dim;
+
+function box(p, x, y, w, h, c, text, t0, { size = 26, sub = '', fill = .12, mono: isMono = false } = {}) {
+  const g = appear(p, t0, .4);
+  rect(g, x, y, w, h, c, { fill: mix(COL.board, c, fill) });
+  (isMono ? mono : lbl)(g, text, x + w / 2, y + h / 2 + (sub ? -4 : 9), { size, fill: c, weight: 700 });
+  if (sub) lbl(g, sub, x + w / 2, y + h / 2 + 24, { size: 18, fill: COL.dim, weight: 500 });
+  return g;
+}
+function hex(p, cx, cy, r, t0, c = COL.faint) {
+  const pts = [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 3 * i; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+  const g = appear(p, t0, .4);
+  path(g, 'M' + pts.map(q => q.join(' ')).join('L') + 'Z', { stroke: c, 'stroke-width': 2, fill: mix(COL.board, c, .05) });
+  return g;
+}
+// Seven hexagonal cells (flat-top) around (cx, cy); returns their centres.
+function cells(p, cx, cy, r, t0) {
+  const dx = 1.5 * r, dy = Math.sqrt(3) * r;
+  const cs = [[0, 0], [dx, -dy / 2], [dx, dy / 2], [0, dy], [-dx, dy / 2], [-dx, -dy / 2], [0, -dy]].map(([x, y]) => [cx + x, cy + y]);
+  cs.forEach((c, i) => hex(p, c[0], c[1], r, t0 + i * .08));
+  return cs;
+}
+function tower(p, x, y, t0, c = C_DEV) {
+  const g = appear(p, t0, .3);
+  path(g, `M${x} ${y - 22}L${x - 12} ${y + 14}M${x} ${y - 22}L${x + 12} ${y + 14}M${x - 8} ${y}L${x + 8} ${y}`, { stroke: c, 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' });
+  mk('circle', { cx: x, cy: y - 24, r: 5, fill: c }, g);
+  return g;
+}
+function ue(p, x, y, t0, c = COL.chalk) { const g = appear(p, t0, .3); mk('circle', { cx: x, cy: y, r: 7, fill: c }, g); return g; }
+function link(p, x1, y1, x2, y2, c, t0, dash = '') {
+  return draw(path(p, `M${x1} ${y1}L${x2} ${y2}`, { stroke: c, 'stroke-width': 3, fill: 'none', 'stroke-dasharray': dash, 'stroke-linecap': 'round' }, { d: 0 }), t0, .5);
+}
+function eq(p, s, x, y, t0, { size = 34, fill = COL.chalk, anchor = 'middle' } = {}) {
+  return show(mono(p, s, x, y, { size, fill, anchor, weight: 600, o: 0 }), t0);
+}
+
+const BEATS = [
+  ['intro', 'IA-FL', (m) => {
+    const p = panel(0);
+    titleCard(p, 'IEEE ETECOM 2026 · Paper lesson', 'Interference-Aware Federated Learning');
+    show(lbl(p, 'privacy-preserving interference mitigation in ultra-dense 6G networks', 800, 440, { size: 28, fill: COL.dim, o: 0 }), m('sub'));
+    show(lbl(p, 'H. Taleb · K. Badereldine · A. Ballout — Lebanese International University', 800, 600, { size: 22, fill: COL.dim, o: 0 }), m('priv'));
+  }],
+
+  ['problem', 'Interference in dense 6G', (m) => {
+    const p = panel(0);
+    const cs = cells(p, 560, 400, 120, .1);
+    cs.forEach((c, i) => tower(p, c[0], c[1], .5 + i * .05));
+    ['massive MIMO', 'spectrum reuse', 'THz links', 'RIS'].forEach((s, i) => box(p, 1060, 130 + i * 90, 420, 70, C_IAFL, s, m('tech', i * .4), { size: 26, fill: .08 }));
+    const users = cs.map(([x, y], i) => [x + 50 * Math.cos(i * 1.7), y + 55 * Math.sin(i * 1.7)]);
+    users.forEach(([x, y], i) => { ue(p, x, y, m('reuse', i * .05)); link(p, cs[i][0], cs[i][1], x, y, C_SIG, m('reuse', .3 + i * .05)); });
+    [[0, 1], [0, 4], [2, 3], [5, 6], [1, 2], [6, 0], [3, 4]].forEach(([a, b], i) => link(p, cs[a][0], cs[a][1], users[b][0], users[b][1], C_INT, m('interf', i * .2), '9 7'));
+    show(lbl(p, 'interference = the shared bottleneck', 1270, 560, { size: 28, fill: C_INT, o: 0 }), m('bottleneck'));
+    show(lbl(p, '— desired     - - interference', 1270, 610, { size: 20, fill: COL.dim, o: 0 }), m('interf', 1));
+  }],
+
+  ['approaches', 'Existing approaches', (m) => {
+    const p = panel(0);
+    const cols = ['interference-aware', 'private', 'scalable'];
+    cols.forEach((s, i) => show(lbl(p, s, 820 + i * 240, 130, { size: 24, fill: COL.dim, o: 0 }), .2));
+    const rows = [['Centralized (CoMP)', C_CEN, [1, 0, 0], 'central'], ['FedAvg', C_FED, [0, 1, 1], 'fedavg'], ['DP-FedAvg', C_DP, [0, 1, 1], 'dp'], ['IA-FL', C_IAFL, [1, 1, 1], 'iafl']];
+    rows.forEach(([name, c, v, mark], r) => {
+      const y = 180 + r * 120, g = appear(p, m(mark), .4);
+      rect(g, 120, y, 1360, 96, c, { fill: mix(COL.board, c, r === 3 ? .2 : .06), sw: r === 3 ? 3 : 2 });
+      lbl(g, name, 160, y + 58, { size: 32, anchor: 'start', fill: c, weight: 700 });
+      v.forEach((ok, i) => lbl(g, ok ? '✓' : '✗', 820 + i * 240, y + 62, { size: 40, fill: ok ? COL.good : COL.bad, weight: 700 }));
+    });
+    show(lbl(p, 'needs full CSI, heavy signaling, raw data', 160, 266, { size: 18, fill: COL.dim, anchor: 'start', o: 0 }), m('central', 2));
+  }],
+
+  ['q1', 'Your turn', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-fedavg', prompt: ['What is the main weakness of FedAvg for this problem?'],
+    build: choice([['It ignores the interference that users cause'], ['It sends raw data to the server'], ['It does not scale to many users'], ['It needs full channel state at the server']], 0,
+      'FedAvg keeps data local and scales, but its training does not see interference.',
+      [null, 'No: data stays on the devices.', 'FedAvg scales well.', 'That is the centralized approach.']),
+  }, {
+    id: 'c-dp', prompt: ['What does DP-FedAvg add to FedAvg?'],
+    build: choice([['Privacy: clipped updates with Gaussian noise'], ['Interference awareness'], ['Full channel state at the server'], ['More antennas per user']], 0,
+      'Differential privacy protects each update, but the method is still interference-agnostic.',
+      [null, 'That is what IA-FL adds.', 'No: that is the centralized approach.', 'Not related.']),
+  }], done) }],
+
+  ['system', 'System model', (m) => {
+    const p = panel(0);
+    const cs = cells(p, 520, 430, 110, .1);
+    cs.forEach((c, i) => tower(p, c[0], c[1], m('bs', i * .1)));
+    show(lbl(p, '7 BS × 16 antennas · same band', 520, 120, { size: 24, fill: C_DEV, o: 0 }), m('bs', .5));
+    let n = 0;
+    cs.forEach(([x, y], i) => { for (let j = 0; j < 4; j++) { const a = j * 1.57 + i; ue(p, x + 60 * Math.cos(a), y + 50 * Math.sin(a), m('ues', n++ * .04)); } });
+    show(lbl(p, '60 single-antenna users', 520, 760, { size: 22, fill: COL.dim, o: 0 }), m('ues', 1));
+    box(p, 1050, 180, 430, 150, C_IAFL, 'local model', m('local'), { size: 30, sub: 'channel · SINR · load' });
+    box(p, 1050, 470, 430, 100, C_FED, 'federated server', m('send'), { size: 30 });
+    draw(path(p, 'M1265 330 L1265 470', { stroke: C_IAFL, 'stroke-width': 3, 'stroke-dasharray': '6 6', fill: 'none' }, { d: 0 }), m('send', .3), .5);
+    show(lbl(p, 'clipped, noisy updates + measured interference', 1265, 420, { size: 18, fill: C_IAFL, o: 0 }), m('send', .6));
+    show(lbl(p, 'raw data stays on the device', 1265, 620, { size: 24, fill: COL.good, o: 0 }), m('send', 2));
+  }],
+
+  ['signal', 'Signal model', (m) => {
+    const p = panel(0);
+    eq(p, 'yₖ =', 300, 220, .2, { size: 44, anchor: 'end' });
+    box(p, 320, 160, 330, 90, C_SIG, 'hᴴ wₖ sₖ', m('desired'), { size: 36, mono: true });
+    eq(p, '+', 685, 220, m('interf'), { size: 44 });
+    box(p, 720, 160, 400, 90, C_INT, 'Σⱼ hᴴ wⱼ sⱼ', m('interf'), { size: 36, mono: true });
+    eq(p, '+', 1155, 220, m('noise'), { size: 44 });
+    box(p, 1190, 160, 140, 90, COL.dim, 'nₖ', m('noise'), { size: 36, mono: true });
+    [['desired signal (serving BS)', 485, C_SIG, 'desired'], ['co-channel interference', 920, C_INT, 'interf'], ['noise', 1260, COL.dim, 'noise']].forEach(([s, x, c, mk2]) =>
+      show(lbl(p, s, x, 290, { size: 22, fill: c, o: 0 }), m(mk2, .4)));
+    eq(p, 'SINRₖ = |desired|² / ( |interference|² + σ² )', 800, 420, m('sinr'), { size: 34, fill: C_IAFL });
+    eq(p, 'Rₖ = B · log₂(1 + SINRₖ)        sum-rate = Σₖ Rₖ', 800, 520, m('rate'), { size: 32 });
+  }],
+
+  ['loop', 'The IA-FL round', (m) => {
+    const p = panel(0);
+    box(p, 640, 100, 320, 90, C_FED, 'server', .2, { size: 30 });
+    const U = [[260, 560], [800, 600], [1340, 560]];
+    U.forEach(([x, y], i) => device(p, 'pc', x, y, 'UE ' + (i + 1), { t0: .3 + i * .1 }));
+    U.forEach(([x, y], i) => packet(p, [[800, 190], [x, y - 50]], m('b', i * .2), { c: C_FED, dur: 1 }));
+    const steps = [['1 Broadcast', 'global model θᵗ', 'b', C_FED], ['2 Train', 'loss + λ · penalty', 't', C_IAFL], ['3 Protect', 'clip + Gaussian noise', 'p', C_DP], ['4 Aggregate', 'weights αₖ', 'a', C_SIG]];
+    steps.forEach(([s, sub, mk2, c], i) => box(p, 120 + i * 350, 270, 320, 110, c, s, m(mk2), { size: 30, sub }));
+    U.forEach(([x, y], i) => packet(p, [[x, y - 50], [800, 190]], m('a', i * .2), { c: C_DP, dur: 1 }));
+  }],
+
+  ['q2', 'Your turn', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-noise', prompt: ['In which step is Gaussian noise added?'],
+    build: choice([['Protect, on the user, before sending'], ['Broadcast, on the server'], ['Aggregate, on the server'], ['Train, inside the loss']], 0,
+      'Each user clips its update and adds noise before transmission.',
+      [null, 'The server broadcasts the clean global model.', 'The noise is already in the updates the server receives.', 'Training adds the interference penalty, not noise.']),
+  }, {
+    id: 'c-sides', prompt: ['IA-FL changes which sides of the federated loop?'],
+    build: choice([['Both: local training and server aggregation'], ['Only local training'], ['Only server aggregation'], ['Neither: it only adds noise']], 0,
+      'The penalty changes training; the interference score changes aggregation.',
+      [null, 'Aggregation also changes, through the score.', 'Training also changes, through the penalty.', 'It changes both.']),
+  }], done) }],
+
+  ['penalty', 'Interference penalty', (m) => {
+    const p = panel(0);
+    eq(p, 'aₖ ∈ [0, 1]  power-scaling action', 120, 150, m('action'), { size: 28, anchor: 'start', fill: C_IAFL });
+    eq(p, 'ρₖ = Σⱼ∈Nₖ Pₖ |hᴴ w̄ₖ|²   leakage', 120, 210, m('leak'), { size: 28, anchor: 'start', fill: C_INT });
+    eq(p, 'Ωₖ(θ) = aₖ ρₖ', 120, 280, m('omega'), { size: 34, anchor: 'start' });
+    eq(p, 'F̃ₖ(θ) = Fₖ(θ) + λ Ωₖ(θ)', 120, 350, m('obj'), { size: 34, anchor: 'start', fill: C_IAFL });
+    eq(p, '∇F̃ₖ = ∇Fₖ + λ ρₖ ∇π(θ; xₖ)', 120, 420, m('grad'), { size: 30, anchor: 'start' });
+    // two users: low and high leakage; power bars shrink more for the high-leakage user
+    [['low leakage', .25, 1100], ['high leakage', .9, 1340]].forEach(([s, rho, x], i) => {
+      show(lbl(p, s, x, 160, { size: 22, fill: COL.dim, o: 0 }), m('leak', i * .2));
+      const g = appear(p, m('leak', .3 + i * .2), .3);
+      rect(g, x - 60, 500 - rho * 260, 50, rho * 260, C_INT, { fill: mix(COL.board, C_INT, .4), rx: 4, sw: 2 });
+      lbl(g, 'ρ', x - 35, 530, { size: 22, fill: C_INT });
+      const bar = mk('rect', { x: x + 10, y: 240, width: 50, height: 260, rx: 4, fill: mix(COL.board, C_IAFL, .4), stroke: C_IAFL, 'stroke-width': 2 }, p);
+      put(bar, { o: 0 }); show(bar, m('action'), .3);
+      show(lbl(p, 'a', x + 35, 530, { size: 22, fill: C_IAFL, o: 0 }), m('action'));
+      const a = 1 - rho * .7;
+      tw(bar, { a_y: 500 - a * 260, a_height: a * 260 }, m('grad', .5), 1.5);
+    });
+    show(lbl(p, 'high leakage → pushed to lower power', 1220, 600, { size: 22, fill: C_IAFL, o: 0 }), m('grad', 2));
+    show(lbl(p, 'λ = 0 → plain FedAvg training', 400, 520, { size: 26, fill: COL.dim, o: 0 }), m('zero'));
+  }],
+
+  ['privacy', 'Private updates', (m) => {
+    const p = panel(0);
+    const O = [520, 420], C = 160;
+    { const ring = mk('circle', { cx: O[0], cy: O[1], r: C, fill: 'none', stroke: C_DP, 'stroke-width': 3, 'stroke-dasharray': '8 6' }, p); put(ring, { o: 0 }); show(ring, m('clip')); }
+    show(lbl(p, '‖Δ‖ ≤ C', O[0], O[1] + C + 40, { size: 24, fill: C_DP, o: 0 }), m('clip'));
+    const v = path(p, `M${O[0]} ${O[1]}L${O[0] + 250} ${O[1] - 190}`, { stroke: C_IAFL, 'stroke-width': 6, fill: 'none', 'stroke-linecap': 'round' }, { d: 0 });
+    draw(v, m('delta'), .6);
+    show(mono(p, 'Δₖ', O[0] + 270, O[1] - 200, { size: 30, fill: C_IAFL, o: 0 }), m('delta', .4));
+    const cl = path(p, `M${O[0]} ${O[1]}L${O[0] + 127} ${O[1] - 97}`, { stroke: C_DP, 'stroke-width': 6, fill: 'none', 'stroke-linecap': 'round' }, { d: 0 });
+    draw(cl, m('clip', .6), .5); tw(v, { o: .25 }, m('clip', .6), .5);
+    for (let i = 0; i < 14; i++) { const d = mk('circle', { cx: O[0] + 127 + 30 * Math.cos(i * 2.4) * (i % 3 + 1) / 2, cy: O[1] - 97 + 30 * Math.sin(i * 2.4) * (i % 3 + 1) / 2, r: 4, fill: C_DP }, p); put(d, { o: 0 }); show(d, m('noise', i * .05), .2); }
+    eq(p, 'Δ̄ₖ = Δₖ / max(1, ‖Δₖ‖ / C)', 1150, 300, m('clip'), { size: 30 });
+    eq(p, 'Δ̂ₖ = Δ̄ₖ + zₖ   (Gaussian noise)', 1150, 380, m('noise'), { size: 30, fill: C_DP });
+    show(lbl(p, 'only Δ̂ₖ leaves the device', 1150, 480, { size: 26, fill: COL.good, o: 0 }), m('send'));
+  }],
+
+  ['aggregate', 'Interference-aware aggregation', (m) => {
+    const p = panel(0);
+    eq(p, 'αₖ = Nₖ · exp(κ Ĩₖ) / Σⱼ Nⱼ · exp(κ Ĩⱼ)', 800, 140, m('score'), { size: 34, fill: C_IAFL });
+    const U = [['UE 1', 200, .9], ['UE 2', 300, .2], ['UE 3', 300, .7], ['UE 4', 400, .2]];
+    const fed = U.map(u => u[1]), sf = fed.reduce((a, b) => a + b, 0);
+    const ia = U.map(u => u[1] * Math.exp(4 * u[2])), si = ia.reduce((a, b) => a + b, 0);
+    U.forEach(([name, n, I], i) => {
+      const x = 260 + i * 330;
+      show(lbl(p, name, x, 690, { size: 24, o: 0 }), m('n'));
+      show(mono(p, 'Nₖ=' + n, x, 725, { size: 20, fill: COL.dim, o: 0 }), m('n'));
+      show(mono(p, 'Ĩ=' + I.toFixed(1), x, 200, { size: 22, fill: I > .6 ? COL.good : C_INT, weight: 700, o: 0 }), m('good'));
+      const h0 = fed[i] / sf * 480, h1 = ia[i] / si * 480;
+      const bar = mk('rect', { x: x - 50, y: 650 - h0, width: 100, height: h0, rx: 4, fill: mix(COL.board, C_FED, .4), stroke: C_FED, 'stroke-width': 2 }, p);
+      put(bar, { o: 0 }); show(bar, m('n', .3 + i * .1), .3);
+      tw(bar, { a_y: 650 - h1, a_height: h1, c_stroke: C_IAFL, c_fill: mix(COL.board, C_IAFL, .4) }, m('good', .6), 1.2);
+    });
+    const fl = lbl(p, 'FedAvg: weight ∝ data size', 800, 300, { size: 22, fill: C_FED, o: 0 }); show(fl, m('n', .6)); hide(fl, m('good', .8), .3);
+    show(lbl(p, 'high Ĩ = little interference → more weight', 800, 300, { size: 22, fill: C_IAFL, o: 0 }), m('good', 1));
+    show(lbl(p, 'Σ αₖ = 1  ·  κ = 0 → FedAvg weights', 800, 770, { size: 22, fill: COL.dim, o: 0 }), m('norm'));
+  }],
+
+  ['q3', 'Your turn', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-omega', prompt: ['In IA-FL, the interference a user generates is Ωₖ = aₖ ρₖ. Which user is pushed hardest to lower its power?'],
+    build: choice([['The user with the highest leakage ρₖ'], ['The user with the most training data'], ['The user with the best SINR'], ['All users equally']], 0,
+      'The penalty gradient grows with ρₖ, so high-leakage users get the strongest push.',
+      [null, 'Data size matters in aggregation, not in the penalty.', 'The penalty depends on leakage, not SINR.', 'The push scales with each user’s ρₖ.']),
+  }, {
+    id: 'c-clip', prompt: ['An update has norm 3 and the clipping threshold is C = 1. What is the norm after clipping?'],
+    build: choice([['1'], ['3'], ['0.33'], ['0']], 0, 'Δ / max(1, 3/1) = Δ / 3, so the norm becomes 1.',
+      [null, 'It is above C, so it is scaled down.', 'Clipping scales the update to length C, not to 1/3.', 'Clipping keeps the direction; it does not erase it.']),
+  }, {
+    id: 'c-kappa', prompt: ['What do λ = 0 and κ = 0 switch off?'],
+    build: choice([['The interference penalty and the interference-aware weights'], ['Clipping and noise'], ['Local training'], ['The global broadcast']], 0,
+      'With both at zero, IA-FL falls back to FedAvg training and weighting (still with its privacy step).',
+      [null, 'Clipping and noise are set by C and the noise level.', 'Training still happens.', 'The server still broadcasts.']),
+  }], done) }],
+
+  ['setup', 'Simulation setup', (m) => {
+    const p = panel(0);
+    const rows = [['Base stations / antennas', '7 / 16', 'p1'], ['Users', '60', 'p1'], ['Bandwidth', '100 MHz', 'p1'], ['Path-loss exponent · noise', '3.7 · −95 dBm', 'p1'],
+      ['Rounds / local epochs', '200 / 2', 'p2'], ['Learning rate / clipping', '0.01 / 1.0', 'p2'], ['Penalty λ / weighting κ', '0.2 / 4', 'p3']];
+    rows.forEach(([a, b, mk2], i) => {
+      const y = 110 + i * 70, c = mk2 === 'p3' ? C_IAFL : COL.chalk, g = appear(p, m(mk2, (i % 4) * .25), .3);
+      rect(g, 220, y, 1160, 58, mk2 === 'p3' ? C_IAFL : COL.faint, { fill: mix(COL.board, C_IAFL, mk2 === 'p3' ? .15 : 0), sw: 1 });
+      lbl(g, a, 250, y + 38, { size: 26, anchor: 'start', fill: c });
+      mono(g, b, 1350, y + 38, { size: 26, anchor: 'end', fill: c, weight: 700 });
+    });
+    [['FedAvg', C_FED], ['DP-FedAvg', C_DP], ['Centralized (full CSI)', C_CEN]].forEach(([s, c], i) => box(p, 220 + i * 395, 640, 370, 70, c, s, m('base', i * .3), { size: 24 }));
+  }],
+
+  ['results', 'Results', (m) => {
+    const p = panel(0);
+    const M = [['FedAvg', C_FED], ['DP-FedAvg', C_DP], ['IA-FL', C_IAFL], ['Centralized', C_CEN]];
+    const chart = (x0, title, vals, max, unit, mark, fmt) => {
+      show(lbl(p, title, x0 + 200, 110, { size: 26, fill: COL.chalk, o: 0 }), m(mark));
+      vals.forEach((v, i) => {
+        if (v === null) return;
+        const h = v / max * 420, x = x0 + i * 100, g = appear(p, m(mark, .3 + i * .25), .3);
+        const bar = mk('rect', { x, y: 600, width: 80, height: 0, rx: 4, fill: mix(COL.board, M[i][1], .45), stroke: M[i][1], 'stroke-width': 2 }, g);
+        tw(bar, { a_y: 600 - h, a_height: h }, m(mark, .3 + i * .25), .7);
+        mono(g, fmt(v), x + 40, 590 - h, { size: 20, fill: M[i][1], weight: 700 });
+        lbl(g, M[i][0].replace('Centralized', 'Central.'), x + 40, 630, { size: 15, fill: COL.dim });
+      });
+      show(lbl(p, unit, x0 + 200, 670, { size: 18, fill: COL.dim, o: 0 }), m(mark));
+    };
+    chart(80, 'Average SINR', [11.4, 10.3, 15.3, 18.2], 19, 'dB', 'sinr', v => v.toFixed(1));
+    chart(600, 'Sum-rate', [30.2, 27.8, 38.5, 46], 48, 'Mbps', 'rate', v => v.toFixed(1));
+    chart(1120, 'Generated interference', [0.70, null, 0.36, 0.30], .75, 'normalized (lower is better)', 'interf', v => v.toFixed(2));
+    show(lbl(p, '+3.9 dB vs FedAvg', 280, 720, { size: 22, fill: C_IAFL, o: 0 }), m('sinr', 4));
+    show(lbl(p, '+27% vs FedAvg · 84% of centralized', 800, 720, { size: 22, fill: C_IAFL, o: 0 }), m('rate', 4));
+    show(lbl(p, '≈ half of FedAvg', 1320, 720, { size: 22, fill: C_IAFL, o: 0 }), m('interf', 4));
+  }],
+
+  ['q4', 'Your turn', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'c-rate', prompt: ['IA-FL reaches 38.5 Mbps and FedAvg 30.2 Mbps. About how much higher is IA-FL?'],
+    build: choice([['27%'], ['8%'], ['38%'], ['84%']], 0, '38.5 / 30.2 ≈ 1.27.',
+      [null, '8.3 is the difference in Mbps, not a percentage.', '38% is the gain over DP-FedAvg.', '84% is IA-FL’s share of the centralized rate.']),
+  }, {
+    id: 'c-bound', prompt: ['Why is the centralized scheme called an upper bound?'],
+    build: choice([['It assumes full channel state at one place, which is costly and not private'], ['It uses more users'], ['It trains for more rounds'], ['It uses a wider bandwidth']], 0,
+      'Full CSI gives the best coordination, but needs heavy signaling and raw data.',
+      [null, 'All schemes use the same 60 users.', 'The setup is the same for all.', 'All share the same 100 MHz.']),
+  }], done) }],
+
+  ['conclusion', 'Conclusion', (m) => {
+    summary(panel(0), [['IA-FL: learning + interference mitigation + privacy, together.', 'c1', C_IAFL],
+      ['vs FedAvg: +3.9 dB SINR, +27% sum-rate, ≈49% less interference.', 'c2', C_SIG],
+      ['84% of centralized sum-rate, without raw data or full CSI.', 'c3', C_FED],
+      ['Next: multi-antenna users, RIS, dynamic networks.', 'future', COL.dim]], m);
+  }],
+
+  ['final1', 'Lesson practice', () => { panel(0); }, { ask: done => quiz(SCREEN, [{
+    id: 'p-problem', prompt: ['Why does interference grow in ultra-dense 6G networks?'],
+    build: choice([['Neighbouring cells reuse the same band at close range'], ['Users have less data'], ['Federated learning adds noise to the radio'], ['Base stations use fewer antennas']], 0,
+      'Dense spectrum reuse means every link also reaches nearby users.',
+      [null, 'Data size is not the cause.', 'The privacy noise is added to model updates, not to radio signals.', 'They use more antennas (massive MIMO).']),
+  }, {
+    id: 'p-sent', prompt: ['What does each user send to the server in IA-FL?'],
+    build: choice([['A clipped, noisy model update and its measured interference'], ['Its raw channel measurements'], ['Its full training data'], ['Nothing; the server trains alone']], 0,
+      'Raw data never leaves the device.',
+      [null, 'That is what centralized schemes need.', 'Data stays local.', 'Users train locally.']),
+  }, {
+    id: 'p-lambda', prompt: ['What does the penalty weight λ control?'],
+    build: choice([['How strongly local training penalizes the interference a user generates'], ['The clipping threshold'], ['The aggregation temperature'], ['The learning rate']], 0,
+      'F̃ = F + λΩ; λ = 0 gives plain FedAvg training.',
+      [null, 'That is C.', 'That is κ.', 'That is a separate setting (0.01).']),
+  }, {
+    id: 'p-score', prompt: ['A user causes little interference, so its score Ĩₖ is high. With κ > 0, its aggregation weight…'],
+    build: choice([['increases'], ['decreases'], ['stays the same as FedAvg'], ['becomes zero']], 0,
+      'exp(κĨₖ) grows with the score, so cleaner users count more.',
+      [null, 'A higher score raises exp(κĨₖ).', 'Only κ = 0 gives FedAvg weights.', 'Weights stay positive.']),
+  }, {
+    id: 'p-interf', prompt: ['How much does IA-FL reduce generated interference compared with FedAvg?'],
+    build: choice([['By about half (0.70 → 0.36)'], ['By about 10%'], ['Not at all'], ['To zero']], 0, '0.36 / 0.70 ≈ 0.51, so about 49% less.',
+      [null, 'The drop is much larger.', 'It falls clearly.', 'The centralized bound itself is 0.30.']),
+  }], done, 'Lesson practice') }],
+
+  ['finish', 'Finished', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>
